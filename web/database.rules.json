@@ -3,14 +3,21 @@
     ".read": false,
     ".write": false,
     "Users": {
+      ".read": "auth != null && auth.token.admin === true",
       "$uid": {
         ".read": "auth != null && (auth.uid === $uid || auth.token.admin === true)",
         ".write": "auth != null && auth.uid === $uid && ((!data.exists() && (newData.child('role').val() === 'patient' || newData.child('role').val() === 'doctor')) || (data.exists() && newData.child('role').val() === data.child('role').val()))"
       }
     },
+    "Doctors": {
+      ".read": "auth != null",
+      "$uid": {
+        ".write": "auth != null && auth.uid === $uid && newData.hasChildren(['uid', 'name', 'specialization'])"
+      }
+    },
     "Appointments": {
+      ".read": "auth != null && (auth.token.admin === true || (query.orderByChild === 'patientId' && query.equalTo === auth.uid) || (query.orderByChild === 'doctorId' && query.equalTo === auth.uid))",
       "$appointmentId": {
-        ".read": "auth != null && (auth.token.admin === true || data.child('patientId').val() === auth.uid || data.child('doctorId').val() === auth.uid)",
         ".write": "auth != null && (auth.token.admin === true || (!data.exists() && newData.child('patientId').val() === auth.uid) || (data.exists() && (data.child('patientId').val() === auth.uid || data.child('doctorId').val() === auth.uid)))"
       }
     }
