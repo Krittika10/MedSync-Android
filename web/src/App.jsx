@@ -33,11 +33,17 @@ function AuthScreen() {
         if (role === "doctor" && !specialization.trim()) throw new Error("Please enter your specialization.");
         const credential = await createUserWithEmailAndPassword(auth, email.trim(), password);
         await updateProfile(credential.user, { displayName: name.trim() });
-        await set(ref(db, `Users/${credential.user.uid}`), {
+        const profileData = {
           uid: credential.user.uid, name: name.trim(), email: email.trim(),
           role, ...(role === "doctor" ? { specialization: specialization.trim() } : {}),
           createdAt: Date.now()
-        });
+        };
+        await set(ref(db, `Users/${credential.user.uid}`), profileData);
+        if (role === "doctor") {
+          await set(ref(db, `Doctors/${credential.user.uid}`), {
+            uid: credential.user.uid, name: name.trim(), specialization: specialization.trim()
+          });
+        }
       } else {
         await signInWithEmailAndPassword(auth, email.trim(), password);
       }
@@ -105,19 +111,19 @@ function App() {
 
   useEffect(() => {
     if (!user || !profile) return;
-    const usersUnsub = onValue(ref(db, "Users"), snap => {
-      const rows = Object.entries(snap.val() || {}).map(([uid, value]) => ({ uid, ...value }));
-      setUsers(rows);
-      setDoctors(rows.filter(x => x.role === "doctor"));
+    const doctorsUnsub = onValue(ref(db, "Doctors"), snap => {
+      setDoctors(Object.entries(snap.val() || {}).map(([uid, value]) => ({ uid, ...value })));
     });
-    const apptUnsub = onValue(ref(db, "Appointments"), snap => {
+    const usersUnsub = isAdmin ? onValue(ref(db, "Users"), snap => {
+      setUsers(Object.entries(snap.val() || {}).map(([uid, value]) => ({ uid, ...value })));
+    }) : () => {};
+    const appointmentQuery = isAdmin ? ref(db, "Appointments")
+      : query(ref(db, "Appointments"), orderByChild(profile.role === "doctor" ? "doctorId" : "patientId"), equalTo(user.uid));
+    const apptUnsub = onValue(appointmentQuery, snap => {
       const rows = Object.entries(snap.val() || {}).map(([id, value]) => ({ id, ...value }));
-      const visible = profile.role === "admin" ? rows
-        : profile.role === "doctor" ? rows.filter(x => x.doctorId === user.uid || (x.doctorName && x.doctorName === profile.name))
-        : rows.filter(x => x.patientId === user.uid);
-      setAppointments(visible.sort((a,b)=>(b.createdAt||0)-(a.createdAt||0)));
+      setAppointments(rows.sort((a,b)=>(b.createdAt||0)-(a.createdAt||0)));
     });
-    return () => { usersUnsub(); apptUnsub(); };
+    return () => { doctorsUnsub(); usersUnsub(); apptUnsub(); };
   }, [user, profile]);
 
   const stats = useMemo(() => ({
